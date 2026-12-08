@@ -24,6 +24,8 @@ MAIN FEATURES
 - Wildcard certificates (*.domain.com)
 - Self-signed certificates
 - Java Keystore (cacerts) support
+- Post-quantum hybrid certificates (ML-DSA + ECDSA dual-stack, hybrid
+  X25519MLKEM768 TLS 1.3) - requires OpenSSL >= 3.5
 - Automatic dependency detection and installation
 - Hacker-style green Matrix banner
 - Clean, portable Bash code with minimal dependencies
@@ -52,8 +54,10 @@ REQUIREMENTS
 - Root access
 - OpenSSL
 - curl
+- netcat
 
 Optional:
+- Java (keytool) - only installed when you open the Keytool menu
 - certbot (for Let’s Encrypt)
 - acme.sh (for DNS-01 and wildcard certificates)
 
@@ -74,11 +78,11 @@ INSTALLATION
 
 3. *Grant execution permissions:*
 
-   `chmod +x Certkit-Blackforge.sh`
+   `chmod +x Certkit-Blackforge-i18n.sh`
 
 4. *Run as root:*
 
-   `sudo ./Certkit-Blackforge.sh`
+   `sudo ./Certkit-Blackforge-i18n.sh`
 
 
 ---------------------------------------------------------------------
@@ -107,6 +111,10 @@ SUPPORTED CERTIFICATE TYPES
 - Client certificates (mTLS)
 - Export to PEM and PFX formats
 - Import certificates into Java cacerts
+- Post-quantum hybrid (dual-stack): ECDSA P-384 chain + ML-DSA-44/65/87
+  chain for the same domain, with nginx/Apache config and a local
+  TLS 1.3 handshake self-test
+- Composite classic+ML-DSA certificates (experimental, needs oqs-provider)
 
 
 ---------------------------------------------------------------------
@@ -115,8 +123,40 @@ PROJECT STRUCTURE
 
 certkit-blackforge/
 |
-|-- Certkit-Blackforge.sh
-|-- README.txt
+|-- Certkit-Blackforge-i18n.sh   <- ready-to-run single file (GENERATED, do not edit)
+|-- build.sh                     <- joins src/*.sh into the single file
+|-- src/
+|   |-- core.sh          colors, i18n, prompts, validation, dependencies
+|   |-- keytool.sh       Java keystores and cacerts
+|   |-- csr.sh           CSR (simple and SAN)
+|   |-- ca.sh            local CA, self-signed, client mTLS
+|   |-- formats.sh       PFX / P12 / PEM
+|   |-- letsencrypt.sh   Let's Encrypt (HTTP-01, wildcard DNS-01)
+|   |-- pq.sh            post-quantum hybrid certificates
+|   `-- main.sh          banner, main menu, main()
+|-- tests/
+|   `-- run.sh           smoke tests (no root, no internet needed)
+|-- README.md
+`-- LICENSE
+
+
+---------------------------------------------------------------------
+DEVELOPMENT
+---------------------------------------------------------------------
+
+Users only need Certkit-Blackforge-i18n.sh. To change the tool:
+
+1. Edit the module in src/
+2. Rebuild the single file:      ./build.sh
+3. Run the tests:                ./tests/run.sh
+4. Commit src/ AND the generated Certkit-Blackforge-i18n.sh
+
+To verify the generated file is up to date (e.g. in CI):
+
+   ./build.sh --check
+
+The generated script only runs main() when executed directly, so it
+can be loaded with "source" to test individual functions.
 
 
 
@@ -155,15 +195,11 @@ X (Twitter): https://x.com/bl4ckd34thz
 LICENSE
 ---------------------------------------------------------------------
 
-This project is distributed under the MIT License.
+This project is distributed under the GNU General Public License v3.0
+(see the LICENSE file).
 
-You are free to:
-- Use it
-- Modify it
-- Distribute it
-- Integrate it into other projects
-
-At your own risk.
+You are free to use, modify and distribute it, as long as derivative
+works are also released under GPLv3.
 
 
 ---------------------------------------------------------------------
