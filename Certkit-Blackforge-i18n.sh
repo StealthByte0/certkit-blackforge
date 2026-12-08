@@ -1,6 +1,14 @@
 #!/bin/bash
+# =====================================================================
+#  Certkit-Blackforge - ARCHIVO GENERADO por build.sh, NO EDITAR.
+#  Edita los módulos en src/ y vuelve a correr ./build.sh
+# =====================================================================
 
 set -euo pipefail
+
+# ----- src/core.sh -----
+# Núcleo: colores, idioma, prompts, validaciones, dependencias y run_action
+
 IFS=$'\n\t'
 
 # Runner (we require root, so no sudo is needed)
@@ -44,7 +52,6 @@ function ui() {
     printf "%s" "$1"
   fi
 }
-
 
 # Función para manejar la señal INT (Ctrl-C)
 function ctrl_c() {
@@ -179,157 +186,108 @@ function run_action() {
   echo -e "${YELLOW}$(ui 'Presiona Enter para ver el menú de nuevo.' 'Press Enter to show the menu again.')${RESET}"
   return 0
 }
-##########################################################################################################################################################################################################
-center_print() {
-    local term_width
-    term_width=$(tput cols 2>/dev/null || echo 80)
 
-    while IFS= read -r line; do
-        local clean_line
-        clean_line=$(echo -e "$line" | sed 's/\x1B\[[0-9;]*[a-zA-Z]//g')
+# Función para validar si una cadena es un nombre de dominio válido
+function is_valid_domain() {
+  local domain="${1#\*.}"   # permite wildcard: *.dominio.com
+  local regex="^(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9\-]*[a-zA-Z0-9])\.)*([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9\-]*[A-Za-z0-9])$"
+  [[ $domain =~ $regex ]]
+}
 
-        local line_length=${#clean_line}
-        if (( line_length < term_width )); then
-            local padding=$(( (term_width - line_length) / 2 ))
-            printf "%*s%s\n" "$padding" "" "$line"
+# Helpers para pedir datos (sin valores predefinidos/quemados)
+function prompt_default() {
+  local prompt="$1"
+  local default="$2"
+  local var
+  read -r -p "$prompt [$default]: " var
+  echo "${var:-$default}"
+}
+
+function prompt_required() {
+  local prompt="$1"
+  local var=""
+  while [[ -z "$var" ]]; do
+    # EOF (Ctrl-D o stdin cerrado): abortar en lugar de preguntar para siempre
+    read -r -p "$prompt: " var || { echo "" >&2; return 1; }
+  done
+  echo "$var"
+}
+
+# Pide los campos del Subject y devuelve el DN listo para "openssl -subj".
+# Uso: subj="$(build_subject <CN> [O por defecto] [OU por defecto])"
+# Los prompts salen por stderr, así que funciona dentro de $(...).
+function build_subject() {
+  local cn="$1" def_o="${2:-}" def_ou="${3:-}"
+  local -a keys=(C ST L O OU emailAddress)
+  local -a labels=('C (Country)' 'ST (State/Province)' 'L (Locality/City)' 'O (Organization)' 'OU (Org Unit)' 'emailAddress')
+  local -a defs=('' '' '' "$def_o" "$def_ou" '')
+  local subj="" i v
+  for i in "${!keys[@]}"; do
+    v="$(prompt_default "${labels[$i]}" "${defs[$i]}")"
+    [[ -z "$v" ]] && continue
+    v="${v//\\/\\\\}"   # escapa \
+    v="${v//\//\\/}"       # escapa / (separador de -subj)
+    subj+="/${keys[$i]}=${v}"
+  done
+  cn="${cn//\//\\/}"
+  printf '%s' "${subj}/CN=${cn}"
+}
+
+function collect_dn() {
+  DN_C="$(prompt_default "C (Country)" "MX")"
+  DN_ST="$(prompt_required "ST (State/Province)")" || return 1
+  DN_L="$(prompt_required "L (Locality/City)")" || return 1
+  DN_O="$(prompt_required "O (Organization)")" || return 1
+  DN_OU="$(prompt_required "OU (Org Unit)")" || return 1
+  DN_EMAIL="$(prompt_required "emailAddress")" || return 1
+}
+
+# Función para validar si una cadena es un número entero positivo
+function is_positive_integer() {
+  local number="$1"
+  local regex="^[1-9][0-9]*$"
+  [[ $number =~ $regex ]]
+}
+
+function validate_input() {
+    local prompt="$1"
+    local extension="$2"
+
+    while true; do
+        read -r -p "$prompt" file_name
+        if [[ -n "$file_name" && "$file_name" == *"$extension" ]]; then
+            echo "$file_name"
+            break
         else
-            echo -e "$line"
+            echo -e "${RED}El nombre del archivo debe tener la extensión $extension y no estar vacío. Por favor, intenta de nuevo.${RESET}" >&2
         fi
     done
 }
 
-function ascii_start() {
-    clear
-
-    local RESET="\033[0m"
-    local GREEN_HACKER="\033[38;5;46m"
-    local CYAN="\033[36m"
-    local PURPLE="\033[35m"
-
-    echo -e "${GREEN_HACKER}"
-
-    center_print << 'EOF'
- ______________________________________________
- < Tool: Certkit-Blackforge >
- < Script Author: – ラストドラゴン @Bl4ckD34thz >
- < Version: 4.0 >
- ______________________________________________
-
-⠀⠀⠀⠀⠀⠀⠀⣀⣤⣴⣶⣶⣶⣿⣿⣿⣷⣶⣶⣶⣤⣄⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⣠⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣤⡀⠀⠀⠀⠀
-⠀⠀⠀⣠⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣄⠀⠀⠀
-⠀⣠⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀⠀
-⢰⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀
-⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣇
-⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿
-⣿⣿⡏⠉⠙⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠋⠉⠉⣿⣿
-⢻⣿⡇⠀⠀⠀⠈⠙⠻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠟⠋⠀⠀⠀⠀⢀⣿⡇
-⠘⣿⣷⡀⠀⠀⠀⠀⠀⠀⠉⠛⠿⢿⣿⣿⣿⠿⠛⠋⠀⠀⠀⠀⠀⠀⢀⣼⣿⠃
-⠀⠹⣿⣿⣶⣦⣤⣀⣀⣀⣀⣀⣤⣶⠟⡿⣷⣦⣄⣀⣀⣀⣠⣤⣤⣶⣿⣿⡟⠀
-⠀⠀⣨⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠏⠀⡇⠸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠃⠀
-⠀⢈⣿⣿⣿⣿⣿⡿⠿⠿⣿⣿⣷⠀⣼⣷⠀⣸⣿⣿⣿⡿⠿⠿⠿⣿⣿⣿⡇⠀
-⠀⠘⣿⣿⣿⡟⠋⠀⠀⠰⣿⣿⣿⣷⣿⣿⣷⣿⣿⣿⣿⡇⠀⠀⠀⣿⣿⠟⠁⠀
-⠀⠀⠈⠉⠀⠈⠁⠀⠀⠘⣿⣿⢿⣿⣿⢻⣿⡏⣻⣿⣿⠃⠀⠀⠀⠈⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⡇⣿⣿⢸⣿⡇⣿⣿⡇⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⡇⣿⣿⢸⣿⡇⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⡇⣿⣿⢸⣿⡇⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⡇⣿⣿⢸⣿⠃⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠸⣿⡇⣿⣿⢸⣿⠀⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠿⠇⢿⡿⢸⡿⠀⠿⠟⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-
-Certkit-Blackforge
-Author: – ラストドラゴン (@Bl4ckd34thz) | X: https://x.com/bl4ckd34thz
-EOF
-
-    echo -e "${RESET}"
-    MenuCert
+function check_file_exists() {
+    local file="$1"
+    if [ ! -f "$file" ]; then
+        echo -e "${RED}Error:${RESET} No se encontró el archivo $file. Por favor verifica que exista y vuelva a intentarlo."
+        return 1
+    fi
+    return 0
 }
-##########################################################################################################################################################################################################
 
-function MenuCert() {
-  local options_es=(
-    "Crear Certificado Keytool"
-    "Crear Request para Certificados (.key y .csr)"
-    "Crear Request para Certificados SAN (.key y .csr)"
-    "Crear Certificado Self-Signed (Servidor)"
-    "Crear CA Local (Root)"
-    "Crear Certificado Cliente (mTLS)"
-    "Crear Certificado P12 (.p12)"
-    "Crear certificado PFX (.pfx)"
-    "Crear Certificado PEM (.pem)"
-    "Firmar Certificado con Let's Encrypt"
-    "Wildcard Let's Encrypt (DNS-01)"
-    "Certificados híbridos post-cuánticos (ML-DSA + ECDSA)"
-    "Salir"
-  )
+function check_port_open() {
+    local host="$1"
+    local port="$2"
 
-  local options_en=(
-    "Create Keytool Certificate"
-    "Create CSR Request (.key and .csr)"
-    "Create CSR Request with SAN (.key and .csr)"
-    "Create Self-Signed Server Certificate"
-    "Create Local Root CA"
-    "Create Client Certificate (mTLS)"
-    "Create P12 (.p12)"
-    "Create PFX (.pfx)"
-    "Create PEM (.pem)"
-    "Sign CSR with Let's Encrypt"
-    "Let's Encrypt Wildcard (DNS-01)"
-    "Post-quantum hybrid certificates (ML-DSA + ECDSA)"
-    "Exit"
-  )
-
-  local options=()
-  if [[ "${LANG_UI}" == "en" ]]; then
-    options=("${options_en[@]}")
-    PS3="Select an option: "
-  else
-    options=("${options_es[@]}")
-    PS3="Selecciona una opción: "
-  fi
-
-  echo -e "${YELLOW}"
-  echo -e "  ************************************************************************************************************"
-  if [[ "${LANG_UI}" == "en" ]]; then
-    echo -e "                                   Hello! Welcome to Certkit-Blackforge."
-    echo -e "                                     Select an option to continue..."
-  else
-    echo -e "                                   ¡Hola! Te damos la bienvenida a Certkit-Blackforge."
-    echo -e "                                     Selecciona una opción para continuar..."
-  fi
-  echo -e "  ************************************************************************************************************"
-  echo -e "${RESET}"
-
-  select opt in "${options[@]}"; do
-    case "${REPLY}" in
-      1) clear; run_action MenuCertKeytool ;;
-      2) run_action create_certificate_request ;;
-      3) run_action create_request_sam ;;
-      4) run_action create_self_signed_server ;;
-      5) run_action create_local_ca_root ;;
-      6) run_action create_client_cert_mtls ;;
-      7) run_action CreateFileP12 ;;
-      8) run_action create_cert_pfx ;;
-      9) run_action CreatePemFile ;;
-      10) run_action sign_certificate_request ;;
-      11) run_action le_wildcard_dns01 ;;
-      12) run_action menu_pq_hybrid ;;
-      13) exit 0 ;;
-      *)
-        if [[ "${LANG_UI}" == "en" ]]; then
-          echo "Error: \"${REPLY}\" is not a valid option."
-        else
-          echo "Error: \"${REPLY}\" no es una opción válida."
-        fi
-        ;;
-    esac
-  done
+    if nc -z -w 5 "$host" "$port" >/dev/null 2>&1; then
+        return 0
+    else
+        return 1
+    fi
 }
-##########################################################################################################################################################################################################
 
+# ----- src/keytool.sh -----
+# Java keystores (keytool) y cacerts
 
-
-function MenuCertKeytool() {
+function menu_keytool() {
 clear
 ensure_command keytool || return 1
 local PS3="Selecciona una operación: "
@@ -352,23 +310,23 @@ Descripcion de funciones...
     do
         case $opt in
             "Crear")
-                run_action CrearKeytool
+                run_action keytool_create_jks
                 ;;
 
             "Csr")
-                run_action GenerarSolicitud
+                run_action keytool_create_csr
                 ;;
 
             "Ruta")
-                run_action RutaCacerts
+                run_action keytool_find_cacerts
                 ;;
 
             "Cacert")
-                run_action InsertarCertificados
+                run_action keytool_import_cacerts
                 ;;
 
             "Sobreescribir")
-                run_action SobreescribirCertificado
+                run_action keytool_import_signed
                 ;;
 
             "Menú principal")
@@ -386,9 +344,7 @@ Descripcion de funciones...
     done
 }
 
-
-##########################################################################################################################################################################################################
-function CrearKeytool() {
+function keytool_create_jks() {
   read -p "Ingresa el nombre común (Common Name) Ej: www.ejemplo.com: " cn
 
   # Verificar si ya existe un archivo de almacén de claves con el mismo nombre
@@ -407,8 +363,8 @@ function CrearKeytool() {
   echo -e "\033[32mEl archivo de almacén de claves se ha creado correctamente: ${cn}.jks\033[0m\n"
   ls -la -- "${cn}.jks"
 }
-##########################################################################################################################################################################################################
-function GenerarSolicitud() {
+
+function keytool_create_csr() {
   read -p "Ingresa el nombre común (Common Name) para generar la solicitud de certificado: " cn
   read -rs -p "Ingresa la contraseña que ingresaste cuando generaste el archivo .JKS: " password
   echo ""
@@ -430,8 +386,8 @@ function GenerarSolicitud() {
   cat -- "${cn}.csr"
 
 }
-##########################################################################################################################################################################################################
-function RutaCacerts() {
+
+function keytool_find_cacerts() {
   echo "$(ui 'Buscando el archivo cacerts predeterminado de Java...' 'Searching for Java default cacerts file...')"
   sleep 1
 
@@ -518,10 +474,7 @@ function RutaCacerts() {
   read -r -p "$(ui 'Presiona Enter para volver al menú...' 'Press Enter to return to the menu...')" _ || true
 }
 
-
-##########################################################################################################################################################################################################
-
-function InsertarCertificados() {
+function keytool_import_cacerts() {
     # Solicitar la ruta completa del archivo cacerts de Java por defecto
     read -rp "Ingresa la ruta completa del archivo cacerts de Java por defecto: " cacerts_path
 
@@ -552,8 +505,8 @@ function InsertarCertificados() {
             }
     done
 }
-##########################################################################################################################################################################################################
-function SobreescribirCertificado() {
+
+function keytool_import_signed() {
     # Solicitar al usuario el Common Name del certificado
     read -rp "Ingresa el Common Name del certificado: " common_name
     read -rsp "Ingresa el password del jks: " pass_jks
@@ -588,122 +541,10 @@ function SobreescribirCertificado() {
 
 }
 
-##########################################################################################################################################################################################################
-# Función para validar si una cadena es un nombre de dominio válido
-function is_valid_domain() {
-  local domain="${1#\*.}"   # permite wildcard: *.dominio.com
-  local regex="^(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9\-]*[a-zA-Z0-9])\.)*([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9\-]*[A-Za-z0-9])$"
-  [[ $domain =~ $regex ]]
-}
+# ----- src/csr.sh -----
+# Solicitudes de certificado (CSR) simples y con SAN
 
-# Helpers para pedir datos (sin valores predefinidos/quemados)
-function prompt_default() {
-  local prompt="$1"
-  local default="$2"
-  local var
-  read -r -p "$prompt [$default]: " var
-  echo "${var:-$default}"
-}
-
-function prompt_required() {
-  local prompt="$1"
-  local var=""
-  while [[ -z "$var" ]]; do
-    read -r -p "$prompt: " var
-  done
-  echo "$var"
-}
-
-function collect_dn() {
-  DN_C="$(prompt_default "C (Country)" "MX")"
-  DN_ST="$(prompt_required "ST (State/Province)")"
-  DN_L="$(prompt_required "L (Locality/City)")"
-  DN_O="$(prompt_required "O (Organization)")"
-  DN_OU="$(prompt_required "OU (Org Unit)")"
-  DN_EMAIL="$(prompt_required "emailAddress")"
-}
-
-# Función para validar si una cadena es un número entero positivo
-function is_positive_integer() {
-  local number="$1"
-  local regex="^[1-9][0-9]*$"
-  [[ $number =~ $regex ]]
-}
-
-# Función principal para crear un certificado SSL auto-firmado
-function create_request_sam() {
-  # Solicita la SAN principal y valida el nombre de dominio ingresado
-  while true; do
-    read -p "Ingresa el valor de la SAN principal: " san_principal
-    if is_valid_domain "$san_principal"; then
-      break
-    else
-      echo "Por favor, ingresa un nombre de dominio válido."
-    fi
-  done
-
-  # Solicita el número de DNS y valida que sea un número entero positivo
-  while true; do
-    read -p "Ingresa el numero de dns: " dns_count
-    if is_positive_integer "$dns_count"; then
-      break
-    else
-      echo "Por favor, ingresa un número entero positivo."
-    fi
-  done
-
-  # Construye la lista de Subject Alternative Names (SAN)
-  alt_names="DNS.1=$san_principal"$'\n'
-  for ((counter = 2; counter <= dns_count; counter++)); do
-    while true; do
-      read -p "Ingresa el valor del $counter dns: " dns_value
-      if is_valid_domain "$dns_value"; then
-        break
-      else
-        echo "Por favor, ingresa un nombre de dominio válido."
-      fi
-    done
-    alt_names+="DNS.$counter=$dns_value"$'\n'
-  done
-
-  # Pedir Subject (DN) sin valores predefinidos
-  collect_dn
-
-  # Crea la configuración para OpenSSL
-  openssl_config=$(cat <<-EOF
-  [req]
-  default_bits = 2048
-  prompt = no
-  default_md = sha256
-  req_extensions = req_ext
-  distinguished_name = dn
-  [ dn ]
-  C=$DN_C
-  ST=$DN_ST
-  L=$DN_L
-  O=$DN_O
-  OU=$DN_OU
-  emailAddress=$DN_EMAIL
-  CN = $san_principal
-  [req_ext]
-  subjectAltName = @alt_names
-  [ alt_names ]
-  $alt_names
-EOF
-  )
-
-  # Crea el certificado SSL auto-firmado utilizando OpenSSL
-  openssl req -new -sha256 -nodes -out "$san_principal.csr" -newkey rsa:2048 -keyout "$san_principal.key" -config <(echo "$openssl_config")
-  chmod 600 "$san_principal.key"
-
-  echo -e "${RED}********************************************************************************************************${RESET} \n"
-  cat -- "$san_principal.csr"
-  echo -e "${RED}********************************************************************************************************${RESET} \n"
-  ls -la -- "$san_principal.csr" "$san_principal.key"
-  echo -e "${RED}********************************************************************************************************${RESET} \n"
-}
-##########################################################################################################################################################################################################
-function create_certificate_request() {
+function create_csr() {
  # Solicita al usuario información necesaria para generar un certificado
   read -p "Ingrese el nombre común (ej. www.ejemplo.com): " COMMON_NAME
   BITS_DEFAULT=2048
@@ -735,7 +576,7 @@ function create_certificate_request() {
   fi
 
   # Pedir Subject (DN) sin valores predefinidos
-  collect_dn
+  collect_dn || return 1
 
   # Genera el certificado usando openssl
   if ! openssl req \
@@ -781,23 +622,186 @@ ls -la -- "$COMMON_NAME.csr" "$COMMON_NAME.key"
 echo -e "${RED}********************************************************************************************************${RESET} \n"
  
 }
-##########################################################################################################################################################################################################
-function validate_input() {
-    local prompt="$1"
-    local extension="$2"
 
+# Función principal para crear un certificado SSL auto-firmado
+function create_csr_san() {
+  # Solicita la SAN principal y valida el nombre de dominio ingresado
+  while true; do
+    read -p "Ingresa el valor de la SAN principal: " san_principal
+    if is_valid_domain "$san_principal"; then
+      break
+    else
+      echo "Por favor, ingresa un nombre de dominio válido."
+    fi
+  done
+
+  # Solicita el número de DNS y valida que sea un número entero positivo
+  while true; do
+    read -p "Ingresa el numero de dns: " dns_count
+    if is_positive_integer "$dns_count"; then
+      break
+    else
+      echo "Por favor, ingresa un número entero positivo."
+    fi
+  done
+
+  # Construye la lista de Subject Alternative Names (SAN)
+  alt_names="DNS.1=$san_principal"$'\n'
+  for ((counter = 2; counter <= dns_count; counter++)); do
     while true; do
-        read -r -p "$prompt" file_name
-        if [[ -n "$file_name" && "$file_name" == *"$extension" ]]; then
-            echo "$file_name"
-            break
-        else
-            echo -e "${RED}El nombre del archivo debe tener la extensión $extension y no estar vacío. Por favor, intenta de nuevo.${RESET}" >&2
-        fi
+      read -p "Ingresa el valor del $counter dns: " dns_value
+      if is_valid_domain "$dns_value"; then
+        break
+      else
+        echo "Por favor, ingresa un nombre de dominio válido."
+      fi
     done
+    alt_names+="DNS.$counter=$dns_value"$'\n'
+  done
+
+  # Pedir Subject (DN) sin valores predefinidos
+  collect_dn || return 1
+
+  # Crea la configuración para OpenSSL
+  openssl_config=$(cat <<-EOF
+  [req]
+  default_bits = 2048
+  prompt = no
+  default_md = sha256
+  req_extensions = req_ext
+  distinguished_name = dn
+  [ dn ]
+  C=$DN_C
+  ST=$DN_ST
+  L=$DN_L
+  O=$DN_O
+  OU=$DN_OU
+  emailAddress=$DN_EMAIL
+  CN = $san_principal
+  [req_ext]
+  subjectAltName = @alt_names
+  [ alt_names ]
+  $alt_names
+EOF
+  )
+
+  # Crea el certificado SSL auto-firmado utilizando OpenSSL
+  openssl req -new -sha256 -nodes -out "$san_principal.csr" -newkey rsa:2048 -keyout "$san_principal.key" -config <(echo "$openssl_config")
+  chmod 600 "$san_principal.key"
+
+  echo -e "${RED}********************************************************************************************************${RESET} \n"
+  cat -- "$san_principal.csr"
+  echo -e "${RED}********************************************************************************************************${RESET} \n"
+  ls -la -- "$san_principal.csr" "$san_principal.key"
+  echo -e "${RED}********************************************************************************************************${RESET} \n"
 }
 
-function create_cert_pfx() {
+# ----- src/ca.sh -----
+# CA local, certificados self-signed y de cliente (mTLS)
+
+function create_self_signed_server() {
+  echo -e "${CYAN}=== Certificado Self-Signed (Servidor) ===${RESET}"
+  local cn days key_size out_dir
+  cn="$(prompt_required 'Common Name (CN) ej: www.ejemplo.com')"
+  days="$(prompt_default 'Días de validez' '365')"
+  key_size="$(prompt_default 'Tamaño de llave RSA' '2048')"
+  out_dir="$(prompt_default 'Directorio de salida' "$(pwd)/selfsigned_${cn}")"
+  mkdir -p "$out_dir"
+
+  local key="$out_dir/${cn}.key"
+  local crt="$out_dir/${cn}.crt"
+
+  openssl genrsa -out "$key" "$key_size"
+  chmod 600 "$key"
+
+  # Subject interactivo (C, ST, L, O, OU, emailAddress)
+  local subj
+  subj="$(build_subject "${cn}" '' '')"
+
+  # Los navegadores modernos ignoran el CN: el SAN es obligatorio
+  openssl req -new -x509 -key "$key" -out "$crt" -days "$days" -sha256 -subj "$subj" \
+    -addext "subjectAltName=DNS:${cn}" \
+    -addext "basicConstraints=critical,CA:FALSE" \
+    -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+    -addext "extendedKeyUsage=serverAuth"
+
+  echo -e "${GREEN}Listo:${RESET}"
+  echo -e "  - Key:  ${BLUE}$key${RESET}"
+  echo -e "  - Cert: ${BLUE}$crt${RESET}"
+}
+
+function create_local_ca_root() {
+  echo -e "${CYAN}=== Crear CA Local (Root) ===${RESET}"
+  local name days key_size out_dir
+  name="$(prompt_required 'Nombre de la CA (ej: Blackforge Root CA)')"
+  days="$(prompt_default 'Días de validez' '3650')"
+  key_size="$(prompt_default 'Tamaño de llave RSA' '4096')"
+  out_dir="$(prompt_default 'Directorio de salida' "$(pwd)/ca_root")"
+  mkdir -p "$out_dir"
+
+  local key="$out_dir/ca_root.key"
+  local crt="$out_dir/ca_root.crt"
+
+  openssl genrsa -out "$key" "$key_size"
+  chmod 600 "$key"
+
+  # Subject interactivo (C, ST, L, O, OU, emailAddress)
+  local subj
+  subj="$(build_subject "${name}" "$name" 'PKI')"
+
+  # Cert CA con basicConstraints CA:TRUE
+  openssl req -x509 -new -nodes -key "$key" -sha256 -days "$days" -out "$crt" \
+    -subj "$subj" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" \
+    -addext "subjectKeyIdentifier=hash"
+
+  echo -e "${GREEN}Listo:${RESET} CA Root creada:"
+  echo -e "  - Key:  ${BLUE}$key${RESET}"
+  echo -e "  - Cert: ${BLUE}$crt${RESET}"
+}
+
+function create_client_cert_mtls() {
+  echo -e "${CYAN}=== Certificado Cliente (mTLS) firmado por CA local ===${RESET}"
+  local ca_crt ca_key cn days out_dir key_size
+  ca_crt="$(prompt_required 'Ruta CA Root cert (ca_root.crt)')"
+  ca_key="$(prompt_required 'Ruta CA Root key  (ca_root.key)')"
+  cn="$(prompt_required 'CN del cliente (ej: usuario01)')"
+  days="$(prompt_default 'Días de validez' '825')"
+  key_size="$(prompt_default 'Tamaño de llave RSA' '2048')"
+  out_dir="$(prompt_default 'Directorio de salida' "$(pwd)/client_${cn}")"
+  mkdir -p "$out_dir"
+
+  local key="$out_dir/${cn}.key"
+  local csr="$out_dir/${cn}.csr"
+  local crt="$out_dir/${cn}.crt"
+
+  [[ -f "$ca_crt" && -f "$ca_key" ]] || { echo -e "${RED}Error:${RESET} No existe $ca_crt o $ca_key"; return 1; }
+
+  openssl genrsa -out "$key" "$key_size"
+  chmod 600 "$key"
+
+  # Subject interactivo (C, ST, L, O, OU, emailAddress)
+  local subj
+  subj="$(build_subject "${cn}" '' 'Clients')"
+
+  openssl req -new -key "$key" -out "$csr" -subj "$subj"
+
+  # Firmar con EKU clientAuth
+  openssl x509 -req -in "$csr" -CA "$ca_crt" -CAkey "$ca_key" -CAcreateserial \
+    -out "$crt" -days "$days" -sha256 \
+    -extfile <(printf "basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=clientAuth\nsubjectKeyIdentifier=hash")
+
+  echo -e "${GREEN}Listo:${RESET}"
+  echo -e "  - Key:  ${BLUE}$key${RESET}"
+  echo -e "  - CSR:  ${BLUE}$csr${RESET}"
+  echo -e "  - Cert: ${BLUE}$crt${RESET}"
+}
+
+# ----- src/formats.sh -----
+# Conversión a PFX, P12 y PEM
+
+function create_pfx() {
     echo -e "${RED}Advertencia:${RESET} Para crear un archivo .PFX, necesitas tener los siguientes archivos: primary.cer, key.key, root.cer y ca.cer. ¿Los tienes? Si es así, continúa...\n"
 
     pfx_name=$(validate_input "Introduce el nombre del archivo PFX (sin extensión): " "")
@@ -824,8 +828,8 @@ function create_cert_pfx() {
         return 1
     fi
 }
-##########################################################################################################################################################################################################
-function CreateFileP12() {
+
+function create_p12() {
     echo -e "${RED}Warning:${RESET} Para crear un archivo .P12 necesitas tener los siguientes archivos (primario.cer llave.key root.cer ca.cer). ¿Ya los tienes? Si es así, continúa... :\n"
 
     read -p "Ingresa el solo nombre del certificado ROOT: " x1
@@ -851,17 +855,6 @@ function CreateFileP12() {
     fi
 }
 
-##########################################################################################################################################################################################################
-
-function check_file_exists() {
-    local file="$1"
-    if [ ! -f "$file" ]; then
-        echo -e "${RED}Error:${RESET} No se encontró el archivo $file. Por favor verifica que exista y vuelva a intentarlo."
-        return 1
-    fi
-    return 0
-}
-
 function create_pem_file() {
     local privateKey="$1"
     local primaryCert="$2"
@@ -878,7 +871,7 @@ function create_pem_file() {
     chmod 600 "$outputFile"
 }
 
-function CreatePemFile() {
+function create_pem() {
     echo -e "${RED}Warning:${RESET} Para crear un archivo .Pem necesitas tener los siguientes archivos (${YELLOW}primario.cer llave.key root.cer ca.cer${RESET}) (${GREEN}¿Ya los tienes?${RESET}, si es así, continúa... \n"
     echo -e "${RED}Todos los nombres que ingreses deben ser con el nombre y la extensión de los certificados${RESET}\n"
 
@@ -895,17 +888,9 @@ function CreatePemFile() {
     fi
 
 }
-##########################################################################################################################################################################################################
-function check_port_open() {
-    local host="$1"
-    local port="$2"
 
-    if nc -z -w 5 "$host" "$port" >/dev/null 2>&1; then
-        return 0
-    else
-        return 1
-    fi
-}
+# ----- src/letsencrypt.sh -----
+# Let's Encrypt (ACME): firmar CSR y wildcard DNS-01
 
 function ensure_acme_client() {
   # Prefer certbot; fallback to acme.sh
@@ -948,7 +933,7 @@ function ensure_acme_client() {
   return 1
 }
 
-function sign_certificate_request() {
+function le_sign_csr() {
   # Reemplazo: firmar CSR con Let's Encrypt (ACME)
   echo -n "Ingresa la ruta al archivo .csr (PEM o DER): "
   read -r csr_file
@@ -1021,144 +1006,7 @@ function sign_certificate_request() {
   fi
 }
 
-##########################################################################################################################################################################################################
 # Nuevas funciones: tipos de certificados adicionales
-
-function create_self_signed_server() {
-  echo -e "${CYAN}=== Certificado Self-Signed (Servidor) ===${RESET}"
-  local cn days key_size out_dir
-  cn="$(prompt_required 'Common Name (CN) ej: www.ejemplo.com')"
-  days="$(prompt_default 'Días de validez' '365')"
-  key_size="$(prompt_default 'Tamaño de llave RSA' '2048')"
-  out_dir="$(prompt_default 'Directorio de salida' "$(pwd)/selfsigned_${cn}")"
-  mkdir -p "$out_dir"
-
-  local key="$out_dir/${cn}.key"
-  local crt="$out_dir/${cn}.crt"
-
-  openssl genrsa -out "$key" "$key_size"
-  chmod 600 "$key"
-
-  # Construir subject interactivo
-  local C ST L O OU EMAIL
-  C="$(prompt_default 'C (Country)' '')"
-  ST="$(prompt_default 'ST (State/Province)' '')"
-  L="$(prompt_default 'L (Locality/City)' '')"
-  O="$(prompt_default 'O (Organization)' '')"
-  OU="$(prompt_default 'OU (Org Unit)' '')"
-  EMAIL="$(prompt_default 'emailAddress' '')"
-
-  local subj="/CN=${cn}"
-  [[ -n "$C" ]] && subj="/C=${C}${subj}"
-  [[ -n "$ST" ]] && subj="/ST=${ST}${subj}"
-  [[ -n "$L" ]] && subj="/L=${L}${subj}"
-  [[ -n "$O" ]] && subj="/O=${O}${subj}"
-  [[ -n "$OU" ]] && subj="/OU=${OU}${subj}"
-  [[ -n "$EMAIL" ]] && subj="/emailAddress=${EMAIL}${subj}"
-
-  # Los navegadores modernos ignoran el CN: el SAN es obligatorio
-  openssl req -new -x509 -key "$key" -out "$crt" -days "$days" -sha256 -subj "$subj" \
-    -addext "subjectAltName=DNS:${cn}" \
-    -addext "basicConstraints=critical,CA:FALSE" \
-    -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
-    -addext "extendedKeyUsage=serverAuth"
-
-  echo -e "${GREEN}Listo:${RESET}"
-  echo -e "  - Key:  ${BLUE}$key${RESET}"
-  echo -e "  - Cert: ${BLUE}$crt${RESET}"
-}
-
-function create_local_ca_root() {
-  echo -e "${CYAN}=== Crear CA Local (Root) ===${RESET}"
-  local name days key_size out_dir
-  name="$(prompt_required 'Nombre de la CA (ej: Blackforge Root CA)')"
-  days="$(prompt_default 'Días de validez' '3650')"
-  key_size="$(prompt_default 'Tamaño de llave RSA' '4096')"
-  out_dir="$(prompt_default 'Directorio de salida' "$(pwd)/ca_root")"
-  mkdir -p "$out_dir"
-
-  local key="$out_dir/ca_root.key"
-  local crt="$out_dir/ca_root.crt"
-
-  openssl genrsa -out "$key" "$key_size"
-  chmod 600 "$key"
-
-  local C ST L O OU EMAIL
-  C="$(prompt_default 'C (Country)' '')"
-  ST="$(prompt_default 'ST (State/Province)' '')"
-  L="$(prompt_default 'L (Locality/City)' '')"
-  O="$(prompt_default 'O (Organization)' "$name")"
-  OU="$(prompt_default 'OU (Org Unit)' 'PKI')"
-  EMAIL="$(prompt_default 'emailAddress' '')"
-
-  local subj="/CN=${name}"
-  [[ -n "$C" ]] && subj="/C=${C}${subj}"
-  [[ -n "$ST" ]] && subj="/ST=${ST}${subj}"
-  [[ -n "$L" ]] && subj="/L=${L}${subj}"
-  [[ -n "$O" ]] && subj="/O=${O}${subj}"
-  [[ -n "$OU" ]] && subj="/OU=${OU}${subj}"
-  [[ -n "$EMAIL" ]] && subj="/emailAddress=${EMAIL}${subj}"
-
-  # Cert CA con basicConstraints CA:TRUE
-  openssl req -x509 -new -nodes -key "$key" -sha256 -days "$days" -out "$crt" \
-    -subj "$subj" \
-    -addext "basicConstraints=critical,CA:TRUE" \
-    -addext "keyUsage=critical,keyCertSign,cRLSign" \
-    -addext "subjectKeyIdentifier=hash"
-
-  echo -e "${GREEN}Listo:${RESET} CA Root creada:"
-  echo -e "  - Key:  ${BLUE}$key${RESET}"
-  echo -e "  - Cert: ${BLUE}$crt${RESET}"
-}
-
-function create_client_cert_mtls() {
-  echo -e "${CYAN}=== Certificado Cliente (mTLS) firmado por CA local ===${RESET}"
-  local ca_crt ca_key cn days out_dir key_size
-  ca_crt="$(prompt_required 'Ruta CA Root cert (ca_root.crt)')"
-  ca_key="$(prompt_required 'Ruta CA Root key  (ca_root.key)')"
-  cn="$(prompt_required 'CN del cliente (ej: usuario01)')"
-  days="$(prompt_default 'Días de validez' '825')"
-  key_size="$(prompt_default 'Tamaño de llave RSA' '2048')"
-  out_dir="$(prompt_default 'Directorio de salida' "$(pwd)/client_${cn}")"
-  mkdir -p "$out_dir"
-
-  local key="$out_dir/${cn}.key"
-  local csr="$out_dir/${cn}.csr"
-  local crt="$out_dir/${cn}.crt"
-
-  [[ -f "$ca_crt" && -f "$ca_key" ]] || { echo -e "${RED}Error:${RESET} No existe $ca_crt o $ca_key"; return 1; }
-
-  openssl genrsa -out "$key" "$key_size"
-  chmod 600 "$key"
-
-  local C ST L O OU EMAIL
-  C="$(prompt_default 'C (Country)' '')"
-  ST="$(prompt_default 'ST (State/Province)' '')"
-  L="$(prompt_default 'L (Locality/City)' '')"
-  O="$(prompt_default 'O (Organization)' '')"
-  OU="$(prompt_default 'OU (Org Unit)' 'Clients')"
-  EMAIL="$(prompt_default 'emailAddress' '')"
-
-  local subj="/CN=${cn}"
-  [[ -n "$C" ]] && subj="/C=${C}${subj}"
-  [[ -n "$ST" ]] && subj="/ST=${ST}${subj}"
-  [[ -n "$L" ]] && subj="/L=${L}${subj}"
-  [[ -n "$O" ]] && subj="/O=${O}${subj}"
-  [[ -n "$OU" ]] && subj="/OU=${OU}${subj}"
-  [[ -n "$EMAIL" ]] && subj="/emailAddress=${EMAIL}${subj}"
-
-  openssl req -new -key "$key" -out "$csr" -subj "$subj"
-
-  # Firmar con EKU clientAuth
-  openssl x509 -req -in "$csr" -CA "$ca_crt" -CAkey "$ca_key" -CAcreateserial \
-    -out "$crt" -days "$days" -sha256 \
-    -extfile <(printf "basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=clientAuth\nsubjectKeyIdentifier=hash")
-
-  echo -e "${GREEN}Listo:${RESET}"
-  echo -e "  - Key:  ${BLUE}$key${RESET}"
-  echo -e "  - CSR:  ${BLUE}$csr${RESET}"
-  echo -e "  - Cert: ${BLUE}$crt${RESET}"
-}
 
 function le_wildcard_dns01() {
   echo -e "${CYAN}=== Wildcard Let's Encrypt (DNS-01) ===${RESET}"
@@ -1205,7 +1053,6 @@ function le_wildcard_dns01() {
   echo -e "${GREEN}Éxito:${RESET} Certificados en: ${BLUE}$out_dir${RESET}"
 }
 
-##########################################################################################################################################################################################################
 # Certificados híbridos post-cuánticos
 #
 #  Modo 1 (dual-stack, OpenSSL >= 3.5 nativo):
@@ -1214,6 +1061,9 @@ function le_wildcard_dns01() {
 #    El intercambio de llaves TLS 1.3 es híbrido (X25519MLKEM768, default en OpenSSL 3.5).
 #  Modo 2 (compuesto, requiere oqs-provider):
 #    Un solo certificado cuya llave/firma combina un algoritmo clásico y ML-DSA (draft IETF lamps-pq-composite).
+
+# ----- src/pq.sh -----
+# Certificados híbridos post-cuánticos (ML-DSA + ECDSA; compuestos vía oqs-provider)
 
 function pq_supported() {
   openssl list -signature-algorithms 2>/dev/null | grep -q 'ML-DSA-65'
@@ -1434,9 +1284,155 @@ function menu_pq_hybrid() {
   esac
 }
 
-##########################################################################################################################################################################################################
+# ----- src/main.sh -----
+# Banner, menú principal y main()
+
+center_print() {
+    local term_width
+    term_width=$(tput cols 2>/dev/null || echo 80)
+
+    while IFS= read -r line; do
+        local clean_line
+        clean_line=$(echo -e "$line" | sed 's/\x1B\[[0-9;]*[a-zA-Z]//g')
+
+        local line_length=${#clean_line}
+        if (( line_length < term_width )); then
+            local padding=$(( (term_width - line_length) / 2 ))
+            printf "%*s%s\n" "$padding" "" "$line"
+        else
+            echo -e "$line"
+        fi
+    done
+}
+
+function show_banner() {
+    clear
+
+    local RESET="\033[0m"
+    local GREEN_HACKER="\033[38;5;46m"
+    local CYAN="\033[36m"
+    local PURPLE="\033[35m"
+
+    echo -e "${GREEN_HACKER}"
+
+    center_print << 'EOF'
+ ______________________________________________
+ < Tool: Certkit-Blackforge >
+ < Script Author: – ラストドラゴン @Bl4ckD34thz >
+ < Version: 4.0 >
+ ______________________________________________
+
+⠀⠀⠀⠀⠀⠀⠀⣀⣤⣴⣶⣶⣶⣿⣿⣿⣷⣶⣶⣶⣤⣄⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⣠⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣤⡀⠀⠀⠀⠀
+⠀⠀⠀⣠⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣄⠀⠀⠀
+⠀⣠⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀⠀
+⢰⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀
+⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣇
+⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿
+⣿⣿⡏⠉⠙⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠋⠉⠉⣿⣿
+⢻⣿⡇⠀⠀⠀⠈⠙⠻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠟⠋⠀⠀⠀⠀⢀⣿⡇
+⠘⣿⣷⡀⠀⠀⠀⠀⠀⠀⠉⠛⠿⢿⣿⣿⣿⠿⠛⠋⠀⠀⠀⠀⠀⠀⢀⣼⣿⠃
+⠀⠹⣿⣿⣶⣦⣤⣀⣀⣀⣀⣀⣤⣶⠟⡿⣷⣦⣄⣀⣀⣀⣠⣤⣤⣶⣿⣿⡟⠀
+⠀⠀⣨⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠏⠀⡇⠸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠃⠀
+⠀⢈⣿⣿⣿⣿⣿⡿⠿⠿⣿⣿⣷⠀⣼⣷⠀⣸⣿⣿⣿⡿⠿⠿⠿⣿⣿⣿⡇⠀
+⠀⠘⣿⣿⣿⡟⠋⠀⠀⠰⣿⣿⣿⣷⣿⣿⣷⣿⣿⣿⣿⡇⠀⠀⠀⣿⣿⠟⠁⠀
+⠀⠀⠈⠉⠀⠈⠁⠀⠀⠘⣿⣿⢿⣿⣿⢻⣿⡏⣻⣿⣿⠃⠀⠀⠀⠈⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⡇⣿⣿⢸⣿⡇⣿⣿⡇⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⡇⣿⣿⢸⣿⡇⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⡇⣿⣿⢸⣿⡇⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⡇⣿⣿⢸⣿⠃⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠸⣿⡇⣿⣿⢸⣿⠀⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠿⠇⢿⡿⢸⡿⠀⠿⠟⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+
+Certkit-Blackforge
+Author: – ラストドラゴン (@Bl4ckd34thz) | X: https://x.com/bl4ckd34thz
+EOF
+
+    echo -e "${RESET}"
+}
+
+function menu_main() {
+  local options_es=(
+    "Crear Certificado Keytool"
+    "Crear Request para Certificados (.key y .csr)"
+    "Crear Request para Certificados SAN (.key y .csr)"
+    "Crear Certificado Self-Signed (Servidor)"
+    "Crear CA Local (Root)"
+    "Crear Certificado Cliente (mTLS)"
+    "Crear Certificado P12 (.p12)"
+    "Crear certificado PFX (.pfx)"
+    "Crear Certificado PEM (.pem)"
+    "Firmar Certificado con Let's Encrypt"
+    "Wildcard Let's Encrypt (DNS-01)"
+    "Certificados híbridos post-cuánticos (ML-DSA + ECDSA)"
+    "Salir"
+  )
+
+  local options_en=(
+    "Create Keytool Certificate"
+    "Create CSR Request (.key and .csr)"
+    "Create CSR Request with SAN (.key and .csr)"
+    "Create Self-Signed Server Certificate"
+    "Create Local Root CA"
+    "Create Client Certificate (mTLS)"
+    "Create P12 (.p12)"
+    "Create PFX (.pfx)"
+    "Create PEM (.pem)"
+    "Sign CSR with Let's Encrypt"
+    "Let's Encrypt Wildcard (DNS-01)"
+    "Post-quantum hybrid certificates (ML-DSA + ECDSA)"
+    "Exit"
+  )
+
+  local options=()
+  if [[ "${LANG_UI}" == "en" ]]; then
+    options=("${options_en[@]}")
+    PS3="Select an option: "
+  else
+    options=("${options_es[@]}")
+    PS3="Selecciona una opción: "
+  fi
+
+  echo -e "${YELLOW}"
+  echo -e "  ************************************************************************************************************"
+  if [[ "${LANG_UI}" == "en" ]]; then
+    echo -e "                                   Hello! Welcome to Certkit-Blackforge."
+    echo -e "                                     Select an option to continue..."
+  else
+    echo -e "                                   ¡Hola! Te damos la bienvenida a Certkit-Blackforge."
+    echo -e "                                     Selecciona una opción para continuar..."
+  fi
+  echo -e "  ************************************************************************************************************"
+  echo -e "${RESET}"
+
+  select opt in "${options[@]}"; do
+    case "${REPLY}" in
+      1) clear; run_action menu_keytool ;;
+      2) run_action create_csr ;;
+      3) run_action create_csr_san ;;
+      4) run_action create_self_signed_server ;;
+      5) run_action create_local_ca_root ;;
+      6) run_action create_client_cert_mtls ;;
+      7) run_action create_p12 ;;
+      8) run_action create_pfx ;;
+      9) run_action create_pem ;;
+      10) run_action le_sign_csr ;;
+      11) run_action le_wildcard_dns01 ;;
+      12) run_action menu_pq_hybrid ;;
+      13) exit 0 ;;
+      *)
+        if [[ "${LANG_UI}" == "en" ]]; then
+          echo "Error: \"${REPLY}\" is not a valid option."
+        else
+          echo "Error: \"${REPLY}\" no es una opción válida."
+        fi
+        ;;
+    esac
+  done
+}
+
 # Función Principal
-main() {
+function main() {
   # Language selection
   choose_language
 
@@ -1458,10 +1454,11 @@ main() {
   # Restaura la configuración del cursor
   tput cnorm 2>/dev/null || true
 
-  # Ejecuta la función ascii_start
-  ascii_start
+  show_banner
+  menu_main
 }
 
-# Llamada a la función principal
-main
-
+# Ejecuta main solo si el archivo se corre directamente (no con "source", p. ej. en tests)
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

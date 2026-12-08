@@ -123,9 +123,40 @@ PROJECT STRUCTURE
 
 certkit-blackforge/
 |
-|-- Certkit-Blackforge-i18n.sh
+|-- Certkit-Blackforge-i18n.sh   <- ready-to-run single file (GENERATED, do not edit)
+|-- build.sh                     <- joins src/*.sh into the single file
+|-- src/
+|   |-- core.sh          colors, i18n, prompts, validation, dependencies
+|   |-- keytool.sh       Java keystores and cacerts
+|   |-- csr.sh           CSR (simple and SAN)
+|   |-- ca.sh            local CA, self-signed, client mTLS
+|   |-- formats.sh       PFX / P12 / PEM
+|   |-- letsencrypt.sh   Let's Encrypt (HTTP-01, wildcard DNS-01)
+|   |-- pq.sh            post-quantum hybrid certificates
+|   `-- main.sh          banner, main menu, main()
+|-- tests/
+|   `-- run.sh           smoke tests (no root, no internet needed)
 |-- README.md
-|-- LICENSE
+`-- LICENSE
+
+
+---------------------------------------------------------------------
+DEVELOPMENT
+---------------------------------------------------------------------
+
+Users only need Certkit-Blackforge-i18n.sh. To change the tool:
+
+1. Edit the module in src/
+2. Rebuild the single file:      ./build.sh
+3. Run the tests:                ./tests/run.sh
+4. Commit src/ AND the generated Certkit-Blackforge-i18n.sh
+
+To verify the generated file is up to date (e.g. in CI):
+
+   ./build.sh --check
+
+The generated script only runs main() when executed directly, so it
+can be loaded with "source" to test individual functions.
 
 
 
